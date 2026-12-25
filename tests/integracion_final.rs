@@ -63,7 +63,7 @@ fn dominio_inferido_no_contrato_ciego() {
     let mut bib = Biblioteca::nueva();
     let inf = procesar_repo("sintetico", &src, &ConfigMotor::default(), &mut bib);
     for m in &inf.mejoras {
-        if m.via == "aproximacion_nivel_a" {
+        if m.via == "aproximacion_experimental_no_prueba" {
             assert!(
                 m.certificado.contains("fallback_fuera"),
                 "{}",

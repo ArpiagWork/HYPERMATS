@@ -1,4 +1,8 @@
-//! Pipeline único repo -> mejora certificada aplicada (consolidación 420).
+//! Pipeline único repo -> mejora candidata (consolidación 420).
+//! 0.2.1: los certificadores exacto/epsilon/nivel A estan
+//! deshabilitados por no estar garantizados; ninguna salida de este
+//! pipeline es una prueba matematica. La validacion densa y HGV son
+//! verificacion experimental/adversarial, no certificacion.
 //!
 //! Flujo por repositorio desconocido, sin reconocedores por
 //! función/repo/familia ni soluciones aportadas por IA:
@@ -59,7 +63,7 @@ impl Default for ConfigMotor {
 pub struct MejoraMotor {
     pub repo: String,
     pub funcion: String,
-    pub via: &'static str, // reformulacion | dirigida_certificada | aproximacion_nivel_a
+    pub via: &'static str, // reformulacion | dirigida_experimental_no_prueba | aproximacion_experimental_no_prueba
     pub coste_antes: u64,
     pub coste_despues: u64,
     pub nvars: usize,
@@ -121,14 +125,41 @@ pub struct InformeMotor {
 fn archivos_rs(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
     if let Ok(rd) = std::fs::read_dir(dir) {
         for e in rd.flatten() {
+            // Do not follow symlinks below the caller-selected root.
+            // Following them can read files outside the repository
+            // being analyzed and can recurse forever on link cycles.
+            let Ok(tipo) = e.file_type() else { continue };
+            if tipo.is_symlink() {
+                continue;
+            }
             let p = e.path();
-            if p.is_dir() {
+            if tipo.is_dir() {
                 archivos_rs(&p, out);
-            } else if p.extension().map_or(false, |x| x == "rs") {
+            } else if tipo.is_file() && p.extension().map_or(false, |x| x == "rs") {
                 out.push(p);
             }
         }
     }
+}
+
+fn contiene_inversa_exp_ln(a: &A) -> bool {
+    use crate::breakthrough::real::Un;
+    match a {
+        A::Un(Un::Log, x) if matches!(**x, A::Un(Un::Exp, _)) => true,
+        A::Un(Un::Exp, x) if matches!(**x, A::Un(Un::Log, _)) => true,
+        A::Un(_, x) => contiene_inversa_exp_ln(x),
+        A::Bin(_, x, y) => contiene_inversa_exp_ln(x) || contiene_inversa_exp_ln(y),
+        A::Sel(_, x, y) => contiene_inversa_exp_ln(x) || contiene_inversa_exp_ln(y),
+        _ => false,
+    }
+}
+
+fn leer_archivo_regular_sin_symlink(ruta: &std::path::Path) -> Option<String> {
+    let tipo = std::fs::symlink_metadata(ruta).ok()?.file_type();
+    if tipo.is_symlink() || !tipo.is_file() {
+        return None;
+    }
+    std::fs::read_to_string(ruta).ok()
 }
 
 /// Validación densa determinista (filtro, no garantía: la garantía es
@@ -390,13 +421,11 @@ fn alcance_str(a: &Alcanzabilidad) -> String {
 /// su padre (ruta_src suele ser <repo>/src). Sin Cargo.toml -> None
 /// (toda feature no declarada cuenta como no-default en HGV).
 fn cargo_toml_de(ruta_src: &std::path::Path) -> Option<String> {
-    std::fs::read_to_string(ruta_src.join("Cargo.toml"))
-        .ok()
-        .or_else(|| {
-            ruta_src
-                .parent()
-                .and_then(|padre| std::fs::read_to_string(padre.join("Cargo.toml")).ok())
-        })
+    leer_archivo_regular_sin_symlink(&ruta_src.join("Cargo.toml")).or_else(|| {
+        ruta_src
+            .parent()
+            .and_then(|padre| leer_archivo_regular_sin_symlink(&padre.join("Cargo.toml")))
+    })
 }
 
 pub fn procesar_repo(
@@ -419,7 +448,7 @@ pub fn procesar_repo(
     inf.archivos = archivos.len();
     let mut fuentes: Vec<(String, String)> = Vec::new();
     for arch in &archivos {
-        if let Ok(src) = std::fs::read_to_string(arch) {
+        if let Some(src) = leer_archivo_regular_sin_symlink(arch) {
             fuentes.push((arch.to_string_lossy().to_string(), src));
         }
     }
@@ -514,7 +543,7 @@ pub fn procesar_repo(
         let mut mejor = reformular_arbol(&ex.arbol);
         let mut coste_mejor = mejor.coste_cse();
         let mut via = "reformulacion";
-        let mut certificado = "exacta_por_construccion+validacion_densa".to_string();
+        let mut certificado = "reformulacion_experimental+validacion_densa_no_prueba".to_string();
         let mut sondas = 0u64;
         let mut nodos_cert = 0usize;
         let mut guardas_dirigida: Vec<String> = Vec::new();
@@ -533,9 +562,9 @@ pub fn procesar_repo(
                 if informe.coste_despues < coste_mejor && informe.certificadas > 0 {
                     mejor = A::desde_expr(&m);
                     coste_mejor = mejor.coste_cse();
-                    via = "dirigida_certificada";
+                    via = "dirigida_experimental_no_prueba";
                     certificado = format!(
-                        "identidad_exacta_certificada generadas={} certificadas={}",
+                        "identidad_experimental_no_prueba generadas={} certificadas={}",
                         informe.generadas, informe.certificadas
                     );
                     nodos_cert = informe.generadas;
@@ -554,6 +583,24 @@ pub fn procesar_repo(
             inf.rechazadas.push(format!(
                 "{nombre}::{nombre_fn} veto_libm_cara_hypot coste {}->{} hypot {}->{}",
                 coste_orig, coste_mejor, hypot_orig, hypot_mejor
+            ));
+            mejor = ex.arbol.clone();
+            coste_mejor = coste_orig;
+            via = "reformulacion";
+        }
+        // A reduced analysis box is not a caller contract.  Never
+        // present cancelling exp/ln as an improvement without a
+        // proven domain plus runtime fallback: ln(exp(1000)) is inf
+        // in f64, not 1000, and exp(ln(-1)) is NaN, not -1.  This
+        // also stops directed synthesis from reintroducing the
+        // cancellation that symbolic reformulation no longer makes.
+        if coste_mejor < coste_orig
+            && contiene_inversa_exp_ln(&ex.arbol)
+            && !contiene_inversa_exp_ln(&mejor)
+        {
+            inf.rechazadas.push(format!(
+                "{nombre}::{nombre_fn} dominio_exp_ln_no_demostrado coste {}->{}",
+                coste_orig, coste_mejor
             ));
             mejor = ex.arbol.clone();
             coste_mejor = coste_orig;
@@ -626,7 +673,11 @@ pub fn procesar_repo(
         // sobre dominios inferidos de la estructura (veto.md):
         // se prueba en orden de amplitud; acepta solo certificado
         // nivel A + puerta densa en ese dominio; fuera, fallback.
-        if inf.aprox_intentadas < cfg.max_aprox && ex.vars.len() <= 1 && ex.sels == 0 {
+        if contiene_inversa_exp_ln(&ex.arbol) {
+            inf.rechazadas.push(format!(
+                "{nombre}::{nombre_fn} dominio_exp_ln_no_demostrado coste={coste_orig}"
+            ));
+        } else if inf.aprox_intentadas < cfg.max_aprox && ex.vars.len() <= 1 && ex.sels == 0 {
             if let Some(e) = ex.arbol.a_expr() {
                 inf.aprox_intentadas += 1;
                 let doms = dominios_inferidos(&mut ev_batch, &ex.arbol, cfg.dominio_uni);
@@ -703,13 +754,13 @@ pub fn procesar_repo(
                             inf.mejoras.push(MejoraMotor {
                                 repo: nombre.to_string(),
                                 funcion: nombre_fn.clone(),
-                                via: "aproximacion_nivel_a",
+                                via: "aproximacion_experimental_no_prueba",
                                 coste_antes: coste_orig,
                                 coste_despues: dec.coeficientes as u64,
                                 nvars: 1,
                                 max_rel: mr_denso,
                                 certificado: format!(
-                                    "nivel_a_intervalar cota_rel={:.3} ratio_denso={:.3e} dominio_certificado=[{},{}]_{} fallback_fuera segmentos={} coef={} memoria={}B amort_evals={:.0}",
+                                    "intervalar_experimental_no_prueba cota_rel={:.3} ratio_denso={:.3e} dominio_experimental_no_prueba=[{},{}]_{} fallback_fuera segmentos={} coef={} memoria={}B amort_evals={:.0}",
                                     dec.cota_rel_max, ratio_denso, dlo, dhi, origen_dom,
                                     dec.segmentos, dec.coeficientes, dec.memoria_bytes,
                                     dec.amortizacion_evals),
@@ -809,7 +860,8 @@ pub fn procesar_repo(
                     ..Default::default()
                 },
             };
-            let afirmacion_bit_exacta = m.via != "aproximacion_nivel_a" && m.max_rel == 0.0;
+            let afirmacion_bit_exacta =
+                m.via != "aproximacion_experimental_no_prueba" && m.max_rel == 0.0;
             let veredicto = evaluar_hgv_multi(
                 &alcance_multi,
                 &CandidataHgvMulti {
@@ -896,7 +948,7 @@ pub fn procesar_repo(
 pub fn generar_bench(mejoras: &[MejoraMotor], max: usize) -> String {
     let mut exactas: Vec<&MejoraMotor> = mejoras
         .iter()
-        .filter(|m| m.via != "aproximacion_nivel_a")
+        .filter(|m| m.via != "aproximacion_experimental_no_prueba")
         .collect();
     exactas.sort_by(|a, b| {
         let ra = a.coste_despues as f64 / a.coste_antes.max(1) as f64;
@@ -918,10 +970,11 @@ pub fn generar_bench(mejoras: &[MejoraMotor], max: usize) -> String {
             "#[inline(never)] fn mej{i}(v: &[f64]) -> f64 {{ {} }}\n",
             m.codigo_mej
         );
-        llamadas += &format!(
-            "    bench(\"{}::{} via={} coste {}->{}\", orig{i}, mej{i}, {});\n",
-            m.repo, m.funcion, m.via, m.coste_antes, m.coste_despues, m.nvars
+        let etiqueta = format!(
+            "{}::{} via={} coste {}->{}",
+            m.repo, m.funcion, m.via, m.coste_antes, m.coste_despues
         );
+        llamadas += &format!("    bench({etiqueta:?}, orig{i}, mej{i}, {});\n", m.nvars);
     }
     s += "fn bench(nombre: &str, f: fn(&[f64]) -> f64, g: fn(&[f64]) -> f64, nvars: usize) {\n\
         let n = 2_000_000u64;\n\

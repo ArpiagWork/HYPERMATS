@@ -477,17 +477,7 @@ impl A {
         }
         match self {
             A::Var(i) => format!("v[{i}]"),
-            A::Const(c) => {
-                if c.is_finite() {
-                    format!("{c:?}")
-                } else if c.is_nan() {
-                    "f64::NAN".into()
-                } else if *c > 0.0 {
-                    "f64::INFINITY".into()
-                } else {
-                    "f64::NEG_INFINITY".into()
-                }
-            }
+            A::Const(c) => format!("f64::from_bits(0x{:016x})", c.to_bits()),
             A::Un(op, a) => {
                 let x = a.codigo_mapa(mapa);
                 match op {
@@ -1209,8 +1199,8 @@ impl<'a> P<'a> {
             }
         }
         match (op, &a, &b) {
-            (Bin::Add, _, A::Const(c)) if *c == 0.0 => return a,
-            (Bin::Add, A::Const(c), _) if *c == 0.0 => return b,
+            // x + 0.0 NO es identidad bit-exacta: (-0.0) + 0.0 = +0.0.
+            // No simplificar sumas con cero (regresion MiniSol).
             (Bin::Mul, _, A::Const(c)) if *c == 1.0 => return a,
             (Bin::Mul, A::Const(c), _) if *c == 1.0 => return b,
             (Bin::Div, _, A::Const(c)) if *c == 1.0 => return a,

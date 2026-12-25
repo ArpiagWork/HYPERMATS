@@ -7,6 +7,7 @@ use hypermats_motor::breakthrough::real::{Bin, Expr, Un};
 use hypermats_motor::motor::{procesar_repo, ConfigMotor};
 
 #[test]
+#[ignore = "0.2.1: certificador exacto deshabilitado sin demostracion de solidez; no aceptar como prueba"]
 fn dirigida_multivariante_descubre_inversa_hypot_con_guarda() {
     let e = Expr::Bin(Bin::Hypot, Box::new(Expr::Var(0)), Box::new(Expr::Var(1)));
     let mut bib = Biblioteca::nueva();
@@ -63,6 +64,7 @@ fn dirigida_multivariante_atan2_no_ciega() {
 }
 
 #[test]
+#[ignore = "0.2.1: certificador exacto deshabilitado sin demostracion de solidez; no aceptar como prueba"]
 fn motor_propone_inversa_hypot_guardada_en_repo() {
     let dir = std::env::temp_dir().join(format!("hm420-hypot-inversa-{}", std::process::id()));
     let src = dir.join("src");

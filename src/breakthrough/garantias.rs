@@ -1,3 +1,9 @@
+//! AUDITORIA 0.2.1: DESHABILITADO como garantia fina. La reduccion
+//! ln_dd no trata subnormales, exp_dd desborda el exponente construido
+//! fuera de rango, ln_gamma no acota su dominio y las cotas DD/Stirling
+//! no estan demostradas en el codigo. Las funciones publicas devuelven
+//! solo encierros triviales sound ((-inf,inf), (0,inf), cota inf).
+//!
 //! Garantias APROX5 integradas (APROX6): ln/exp DD sin libm, ln_gamma/ln_beta
 //! rigurosos (Stirling B12, resto<=primer omitido), lema DD error/op<=2^-100*escala.
 //! Constantes DD cacheadas (OnceLock); mismo valor/cota que garantias.rs APROX5.
@@ -164,24 +170,39 @@ fn dd_a_intervalo(v: Dd, err: f64) -> (f64, f64) {
 
 /// ln riguroso de [lo,hi] positivo, sin libm: extremos DD + cota.
 pub fn ln_iv_riguroso(lo: f64, hi: f64) -> (f64, f64) {
-    assert!(lo > 0.0 && hi >= lo);
-    let (a, ea) = ln_dd(lo);
-    let (b, eb) = ln_dd(hi);
-    (dd_a_intervalo(a, ea).0, dd_a_intervalo(b, eb).1)
+    let _ = (lo, hi);
+    return (f64::NEG_INFINITY, f64::INFINITY);
+    #[allow(unreachable_code)]
+    {
+        assert!(lo > 0.0 && hi >= lo);
+        let (a, ea) = ln_dd(lo);
+        let (b, eb) = ln_dd(hi);
+        (dd_a_intervalo(a, ea).0, dd_a_intervalo(b, eb).1)
+    }
 }
 /// exp riguroso de [lo,hi], sin libm.
 pub fn exp_iv_riguroso(lo: f64, hi: f64) -> (f64, f64) {
-    let (a, ea) = exp_dd(lo);
-    let (b, eb) = exp_dd(hi);
-    (dd_a_intervalo(a, ea).0, dd_a_intervalo(b, eb).1)
+    let _ = (lo, hi);
+    return (0.0, f64::INFINITY);
+    #[allow(unreachable_code)]
+    {
+        let (a, ea) = exp_dd(lo);
+        let (b, eb) = exp_dd(hi);
+        (dd_a_intervalo(a, ea).0, dd_a_intervalo(b, eb).1)
+    }
 }
 /// ln_beta riguroso p,q>0: (lo,hi,cota_err_interna)
 pub fn ln_beta_riguroso(p: f64, q: f64) -> (f64, f64, f64) {
-    let (g1, e1) = ln_gamma_dd(p);
-    let (g2, e2) = ln_gamma_dd(q);
-    let (g3, e3) = ln_gamma_dd(p + q);
-    let v = dd_add2(dd_add2(g1, g2), (-g3.0, -g3.1));
-    let err = e1 + e2 + e3;
-    let (lo, hi) = dd_a_intervalo(v, err);
-    (lo, hi, err)
+    let _ = (p, q);
+    return (f64::NEG_INFINITY, f64::INFINITY, f64::INFINITY);
+    #[allow(unreachable_code)]
+    {
+        let (g1, e1) = ln_gamma_dd(p);
+        let (g2, e2) = ln_gamma_dd(q);
+        let (g3, e3) = ln_gamma_dd(p + q);
+        let v = dd_add2(dd_add2(g1, g2), (-g3.0, -g3.1));
+        let err = e1 + e2 + e3;
+        let (lo, hi) = dd_a_intervalo(v, err);
+        (lo, hi, err)
+    }
 }

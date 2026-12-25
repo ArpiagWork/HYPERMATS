@@ -1,10 +1,10 @@
 [package]
 name = "hypermats-motor"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2021"
-rust-version = "1.70"
+rust-version = "1.86"
 license = "Apache-2.0"
-description = "HYPERMATS: autonomous mathematical formula discovery for Rust codebases — extraction, directed synthesis, exact certification, certified approximation, and materiality validation (HGV)."
+description = "HYPERMATS: autonomous mathematical formula discovery for Rust codebases — extraction, directed synthesis, experimental approximation proposals, and materiality validation (HGV); certifiers disabled in 0.2.1."
 repository = "https://github.com/ArpiagWork/HYPERMATS"
 homepage = "https://github.com/ArpiagWork/HYPERMATS"
 readme = "README.md"

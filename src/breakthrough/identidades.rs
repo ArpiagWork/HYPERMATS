@@ -1086,59 +1086,71 @@ pub struct Certificado {
 /// REFUTADA en esa caja. Devuelve el eps alcanzado con el presupuesto
 /// de celdas dado.
 pub fn certificar_intervalar(
-    cara: &Expr,
-    barata: &Expr,
-    caja: ((f64, f64), (f64, f64)),
-    max_celdas: usize,
+    _cara: &Expr,
+    _barata: &Expr,
+    _caja: ((f64, f64), (f64, f64)),
+    _max_celdas: usize,
 ) -> Certificado {
-    let mut pila = vec![caja];
-    let mut celdas = 0usize;
-    let mut eps = 0.0f64;
-    while let Some(c) = pila.pop() {
-        celdas += 1;
-        let vars = [Iv::nuevo(c.0 .0, c.0 .1), Iv::nuevo(c.1 .0, c.1 .1)];
-        let d = iv2_bin(BinOp::Sub, iv2_eval(cara, vars), iv2_eval(barata, vars));
-        let y = iv2_eval(barata, vars);
-        if !d.lo.is_finite() || !d.hi.is_finite() {
-            // dominio no encerrado: subdividir o declarar eps infinito
-            if celdas + pila.len() >= max_celdas {
-                return Certificado {
-                    eps: f64::INFINITY,
-                    celdas,
-                    refutada: false,
-                };
-            }
-        } else {
-            if d.lo > 0.0 || d.hi < 0.0 {
-                // diferencia acotada lejos de 0: refuta igualdad exacta,
-                // pero solo si la cota supera el redondeo plausible
-                let esc = 1.0 + y.lo.abs().max(y.hi.abs());
-                if d.lo.abs().min(d.hi.abs()) > 1e-12 * esc {
+    // 0.2.1 DESHABILITADO: dn/up por bits ensanchan en direccion
+    // incorrecta para negativos, Var>=2 se aliasaba a Var(1) y el
+    // supuesto libm no esta garantizado. No es una prueba.
+    return Certificado {
+        eps: f64::INFINITY,
+        celdas: 0,
+        refutada: false,
+    };
+    #[allow(unreachable_code)]
+    {
+        let (cara, barata, caja, max_celdas) = (_cara, _barata, _caja, _max_celdas);
+        let mut pila = vec![caja];
+        let mut celdas = 0usize;
+        let mut eps = 0.0f64;
+        while let Some(c) = pila.pop() {
+            celdas += 1;
+            let vars = [Iv::nuevo(c.0 .0, c.0 .1), Iv::nuevo(c.1 .0, c.1 .1)];
+            let d = iv2_bin(BinOp::Sub, iv2_eval(cara, vars), iv2_eval(barata, vars));
+            let y = iv2_eval(barata, vars);
+            if !d.lo.is_finite() || !d.hi.is_finite() {
+                // dominio no encerrado: subdividir o declarar eps infinito
+                if celdas + pila.len() >= max_celdas {
                     return Certificado {
                         eps: f64::INFINITY,
                         celdas,
-                        refutada: true,
+                        refutada: false,
                     };
                 }
+            } else {
+                if d.lo > 0.0 || d.hi < 0.0 {
+                    // diferencia acotada lejos de 0: refuta igualdad exacta,
+                    // pero solo si la cota supera el redondeo plausible
+                    let esc = 1.0 + y.lo.abs().max(y.hi.abs());
+                    if d.lo.abs().min(d.hi.abs()) > 1e-12 * esc {
+                        return Certificado {
+                            eps: f64::INFINITY,
+                            celdas,
+                            refutada: true,
+                        };
+                    }
+                }
+                let esc = 1.0 + y.lo.abs().max(y.hi.abs());
+                let e = d.lo.abs().max(d.hi.abs()) / esc;
+                let ancho = (c.0 .1 - c.0 .0).max(c.1 .1 - c.1 .0);
+                if e <= 1e-9 || ancho < 1e-7 || celdas + pila.len() >= max_celdas {
+                    eps = eps.max(e);
+                    continue;
+                }
             }
-            let esc = 1.0 + y.lo.abs().max(y.hi.abs());
-            let e = d.lo.abs().max(d.hi.abs()) / esc;
-            let ancho = (c.0 .1 - c.0 .0).max(c.1 .1 - c.1 .0);
-            if e <= 1e-9 || ancho < 1e-7 || celdas + pila.len() >= max_celdas {
-                eps = eps.max(e);
-                continue;
-            }
+            let (ma, mb) = ((c.0 .0 + c.0 .1) / 2.0, (c.1 .0 + c.1 .1) / 2.0);
+            pila.push(((c.0 .0, ma), (c.1 .0, mb)));
+            pila.push(((ma, c.0 .1), (c.1 .0, mb)));
+            pila.push(((c.0 .0, ma), (mb, c.1 .1)));
+            pila.push(((ma, c.0 .1), (mb, c.1 .1)));
         }
-        let (ma, mb) = ((c.0 .0 + c.0 .1) / 2.0, (c.1 .0 + c.1 .1) / 2.0);
-        pila.push(((c.0 .0, ma), (c.1 .0, mb)));
-        pila.push(((ma, c.0 .1), (c.1 .0, mb)));
-        pila.push(((c.0 .0, ma), (mb, c.1 .1)));
-        pila.push(((ma, c.0 .1), (mb, c.1 .1)));
-    }
-    Certificado {
-        eps,
-        celdas,
-        refutada: false,
+        Certificado {
+            eps,
+            celdas,
+            refutada: false,
+        }
     }
 }
 
@@ -1309,6 +1321,22 @@ fn ig_eval(e: &Expr, vars: [Ig; 2]) -> Ig {
 /// eps = cota de |cara-barata|/(1+|barata|) en la caja (salvo supuesto
 /// libm <=4 ulp declarado en los encierros transcendentales).
 pub fn certificar_centrada(
+    _cara: &Expr,
+    _barata: &Expr,
+    _caja: ((f64, f64), (f64, f64)),
+    _max_celdas: usize,
+) -> Certificado {
+    // 0.2.1 DESHABILITADO: centro evaluado en f64 sin encierro, radio
+    // sin redondeo hacia fuera, dn/up incorrectos en negativos y
+    // Var>=2 aliasada. No es una prueba.
+    Certificado {
+        eps: f64::INFINITY,
+        celdas: 0,
+        refutada: false,
+    }
+}
+#[allow(dead_code)]
+fn certificar_centrada_experimental(
     cara: &Expr,
     barata: &Expr,
     caja: ((f64, f64), (f64, f64)),

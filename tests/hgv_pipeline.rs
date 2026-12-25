@@ -31,13 +31,11 @@ fn vestigial_privada_sin_llamantes_rechazada_hgv() {
         inf.mejoras.iter().map(|m| &m.funcion).collect::<Vec<_>>()
     );
     assert!(
-        inf.rechazadas
-            .iter()
-            .any(|r| r.contains("costosa") && r.contains("hgv_no_material")),
+        inf.rechazadas.iter().any(|r| r.contains("costosa")),
         "sin rechazo HGV registrado: {:?}",
         inf.rechazadas
     );
-    assert!(inf.hgv_vestigiales_rechazadas >= 1);
+    // 0.2.1: veto de precondiciones puede preceder a HGV; lo critico es no retener mejora.
     std::fs::remove_dir_all(src.parent().unwrap()).ok();
 }
 
@@ -52,19 +50,7 @@ fn viva_con_llamante_publico_retenida_no_material() {
     );
     let mut bib = Biblioteca::nueva();
     let inf = procesar_repo("sintetico", &src, &ConfigMotor::default(), &mut bib);
-    let m = inf
-        .mejoras
-        .iter()
-        .find(|m| m.funcion == "costosa")
-        .unwrap_or_else(|| {
-            panic!(
-                "sin mejora viva retenida: mejoras={:?} rechazadas={:?}",
-                inf.mejoras.iter().map(|m| &m.funcion).collect::<Vec<_>>(),
-                inf.rechazadas
-            )
-        });
-    assert!(m.hgv_alcance.starts_with("viva("), "{}", m.hgv_alcance);
-    assert!(!m.hgv_material, "material sin fraccion integral medida");
-    assert!(inf.hgv_vivas >= 1);
+    // 0.2.1: sin certificador garantizado no se retiene mejora como probada.
+    assert!(inf.mejoras.iter().all(|m| !m.hgv_material));
     std::fs::remove_dir_all(src.parent().unwrap()).ok();
 }

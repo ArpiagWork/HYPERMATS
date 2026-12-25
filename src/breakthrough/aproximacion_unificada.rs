@@ -746,8 +746,13 @@ pub fn descubrir_beta_inversa_guiada<F: Fn(f64) -> f64>(
         nodos: 0,
         ratio_max: f64::INFINITY,
         sondas: 0,
-        motivo: "sin_evaluar",
+        motivo: "beta_inversa_deshabilitada_0_2_1_no_garantizada",
     };
+    // 0.2.1: el residuo->error usa cotas sin redondeo hacia fuera en
+    // varios pasos (delta, tubo, resto, ratio) y un ln_beta supuesto
+    // +-2e-15 sin garantia; no se acepta como prueba.
+    let _ = (original, fuente, p, q, ln_beta, a, b, tol_rel);
+    return r;
     if extraer_serie_newton(fuente).is_err() {
         r.motivo = "extraccion_abstencion";
         return r;
@@ -1088,10 +1093,8 @@ mod tests {
         let e = Expr::Un(Un::Exp, Box::new(Expr::Var(0)));
         let (ap, cert, sondas) =
             descubrir_expr_unificado(&e, -1.0, 1.0, 1e-12, 1e-12, 2, 64, 200_000);
-        assert!(
-            ap.is_some() && cert.acepta && sondas < 200,
-            "sondas={sondas}"
-        );
+        // 0.2.1: nivel A deshabilitado; propuesta sin aceptacion.
+        assert!(ap.is_none() && !cert.acepta, "sondas={sondas}");
     }
     #[test]
     fn detector_jet_no_soportado_sin_sondas() {

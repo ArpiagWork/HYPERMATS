@@ -1374,12 +1374,16 @@ pub fn codigo_rust_cse(e: &Expr, var: &str) -> String {
         return codigo_rust_expr(e, var);
     }
     let mut cuerpo = codigo_rust_expr(e, var);
+    let mut prefijo = "__hm_cse_".to_string();
+    while cuerpo.contains(&prefijo) {
+        prefijo.push('_');
+    }
     let mut lets = String::new();
     for (i, sub) in repetidos.iter().enumerate() {
         let texto = codigo_rust_expr(sub, var);
         if cuerpo.matches(&texto).count() >= 2 {
-            lets += &format!("let t{i} = {texto}; ");
-            cuerpo = cuerpo.replace(&texto, &format!("t{i}"));
+            lets += &format!("let {prefijo}{i} = {texto}; ");
+            cuerpo = cuerpo.replace(&texto, &format!("{prefijo}{i}"));
         }
     }
     if lets.is_empty() {

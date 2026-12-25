@@ -1,3 +1,10 @@
+//! AUDITORIA 0.2.1: DESHABILITADO como certificacion. El encierro
+//! hypot usa el minimo de extremos (excluye el 0 interior), la rama
+//! pow fraccionario negativo intercambia cotas, faltan obligaciones
+//! (log2/log10/acosh/...), y el supuesto libm <=4 ulp no esta
+//! garantizado. `certificar_precondiciones` devuelve toda obligacion
+//! como `inconclusa`; nunca habilita una transformacion.
+//!
 //! APROX10: certificacion intervalar de PRECONDICIONES matematicas y
 //! numericas de las transformaciones (simbólicas exactas/estabilidad y
 //! aproximacion) sobre el dominio declarado [a,b].
@@ -472,9 +479,20 @@ fn margen(p: Predicado, e: Encierro) -> f64 {
     }
 }
 
-/// Certifica todas las obligaciones de `e` en [a,b] por subdivision
-/// adaptativa (presupuesto de subintervalos por obligacion).
+/// DESHABILITADO en 0.2.1: devuelve las obligaciones recolectadas
+/// siempre como inconclusas (ver cabecera del modulo).
 pub fn certificar_precondiciones(e: &Expr, a: f64, b: f64) -> Vec<Obligacion> {
+    certificar_precondiciones_experimental(e, a, b)
+        .into_iter()
+        .map(|mut o| {
+            o.estado = "inconclusa";
+            o.margen = 0.0;
+            o
+        })
+        .collect()
+}
+#[allow(dead_code)]
+fn certificar_precondiciones_experimental(e: &Expr, a: f64, b: f64) -> Vec<Obligacion> {
     let mut lista = Vec::new();
     recolectar(e, &mut lista);
     lista.push(("resultado", Predicado::Finito, e.clone()));

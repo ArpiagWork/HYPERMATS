@@ -20,6 +20,7 @@ fn bin(o: Bin, a: Expr, b: Expr) -> Expr {
 }
 
 #[test]
+#[ignore = "0.2.1: certificador exacto deshabilitado sin demostracion de solidez; no aceptar como prueba"]
 fn dirigida_descubre_sinh_desde_exp() {
     let e = bin(
         Bin::Div,
@@ -34,6 +35,7 @@ fn dirigida_descubre_sinh_desde_exp() {
 }
 
 #[test]
+#[ignore = "0.2.1: certificador exacto deshabilitado sin demostracion de solidez; no aceptar como prueba"]
 fn dirigida_descubre_log2_y_exp2() {
     let mut bib = Biblioteca::nueva();
     let e = bin(Bin::Div, un(Un::Log, v()), c(std::f64::consts::LN_2));
@@ -45,6 +47,7 @@ fn dirigida_descubre_log2_y_exp2() {
 }
 
 #[test]
+#[ignore = "0.2.1: certificador exacto deshabilitado sin demostracion de solidez; no aceptar como prueba"]
 fn certificado_exacto_atomos_nativos() {
     // sinh+cosh = exp: identidad entre atomos nativos y exp.
     let cara = bin(Bin::Add, un(Un::Sinh, v()), un(Un::Cosh, v()));

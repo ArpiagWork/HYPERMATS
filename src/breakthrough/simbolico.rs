@@ -9,8 +9,8 @@
 //! - exacta (identidad matematica; el redondeo puede diferir en pocos
 //!   ulp y se verifica por equivalencia densa en el ejemplo):
 //!   powf(a,n) entero pequeno -> producto, powf(a,k+1/2) -> a^k*sqrt(a)
-//!   (a<0: NaN en ambos lados), powf(a,-1) -> 1/a, exp(ln a) -> a
-//!   (condicional a>0), ln(exp a) -> a, inv(inv a), neg(neg a),
+//!   (a<0: NaN en ambos lados), powf(a,-1) -> 1/a,
+//!   inv(inv a), neg(neg a),
 //!   neutros *1/+0/-0//1, a/a -> 1 (condicional), (a/b)*b -> a y
 //!   (a*b)/b -> a (condicionales), powf(exp a, c) -> exp(c*a),
 //!   sqrt(a*a) -> |a|, ln(a*a) -> 2*ln|a| (condicional a!=0).
@@ -117,22 +117,10 @@ impl Motor {
                     None
                 }
             }
-            Un(Exp, a) if matches!(**a, Un(Log, _)) => {
-                self.cuenta("exp_ln", true);
-                if let Un(Log, inner) = &**a {
-                    Some((**inner).clone())
-                } else {
-                    None
-                }
-            }
-            Un(Log, a) if matches!(**a, Un(Exp, _)) => {
-                self.cuenta("ln_exp", false);
-                if let Un(Exp, inner) = &**a {
-                    Some((**inner).clone())
-                } else {
-                    None
-                }
-            }
+            // exp(ln a) and ln(exp a) are intentionally NOT
+            // cancelled here: without a proven caller domain and a
+            // runtime fallback they are false in f64 (for example
+            // ln(exp(1000)) = inf, not 1000; exp(ln(-1)) = NaN).
             // frentes8: pares inversos de los atomos nativos
             // (misma clase convencional que exp_ln/ln_exp).
             Un(Sinh, a) if matches!(**a, Un(Asinh, _)) => {

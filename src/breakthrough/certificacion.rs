@@ -1,3 +1,15 @@
+//! AUDITORIA 0.2.1: los certificadores de este modulo estan
+//! DESHABILITADOS como prueba. La forma normal contiene reescrituras
+//! no exactas en f64/reales (log2=log/LN_2 con LN_2 aproximado,
+//! cancelacion x*x^-1 sin obligacion x!=0, plegado de constantes con
+//! redondeo, PSD con tolerancia, encierro hypot con minimo de extremos
+//! que excluye el 0 interior) y la via epsilon usa derivada atan2 con
+//! signo incorrecto, cotas sin redondeo hacia fuera y un supuesto libm
+//! <=4 ulp que Rust/la plataforma no garantizan. Por tanto
+//! `certificar_exacta`, `certificar_epsilon` y `certificar` siempre
+//! devuelven `inconclusa`; el codigo anterior queda privado como
+//! heuristica experimental y nunca acepta una candidata.
+//!
 //! APROX11: certificacion rigurosa de identidades descubiertas por
 //! sintesis (APROX10: verificacion empirica en caja 33x33, NO prueba) y
 //! selector automatico entre alternativas.
@@ -549,8 +561,28 @@ pub struct Certificado {
     pub detalle: String,
 }
 
-/// Cota epsilon por valor medio con subdivision adaptativa.
+/// DESHABILITADO en 0.2.1: no es una prueba (ver cabecera del modulo).
+/// Siempre inconclusa; nunca acepta ni refuta.
 pub fn certificar_epsilon(
+    _cara: &Expr,
+    _barata: &Expr,
+    _caja: ((f64, f64), (f64, f64)),
+    _tol: f64,
+    _presupuesto_celdas: usize,
+) -> Certificado {
+    Certificado {
+        estado: "inconclusa",
+        cota: f64::INFINITY,
+        celdas: 0,
+        obligaciones: 0,
+        obligaciones_certificadas: 0,
+        detalle: "certificador_epsilon_deshabilitado_0_2_1_no_garantizado".into(),
+    }
+}
+
+/// Heuristica experimental anterior. NO usar como certificado.
+#[allow(dead_code)]
+fn certificar_epsilon_experimental(
     cara: &Expr,
     barata: &Expr,
     caja: ((f64, f64), (f64, f64)),
@@ -959,8 +991,12 @@ fn mk_mul(factores: Vec<Expr>, ob: &mut Obligaciones) -> Expr {
             }
             Expr::Bin(Bin::Pow, base, e) if es_const(&e).is_some() => {
                 let c = es_const(&e).unwrap();
-                if c.fract() != 0.0 {
-                    ob.pide(&base, if c > 0.0 { ">=0" } else { ">0" })
+                if c < 0.0 {
+                    // x^-1 en x=0 es inf/NaN al multiplicar: exige !=0
+                    // (fraccionario negativo exige >0).
+                    ob.pide(&base, if c.fract() != 0.0 { ">0" } else { "!=0" })
+                } else if c.fract() != 0.0 {
+                    ob.pide(&base, ">=0")
                 }
                 match pot.iter_mut().find(|(b, _)| eq_clave(b, &base)) {
                     Some(ent) => ent.1 += c,
@@ -1027,7 +1063,8 @@ fn contiene_log(e: &Expr) -> bool {
         _ => false,
     }
 }
-/// Forma normal (auditoria/depuracion del certificador exacto).
+/// Forma normal heuristica (auditoria/depuracion). NO es una prueba:
+/// contiene reescrituras no exactas; ver cabecera del modulo.
 pub fn forma_normal(e: &Expr) -> Expr {
     let mut ob = Obligaciones::default();
     normalizar(e, &mut ob)
@@ -1424,7 +1461,8 @@ fn psd_cuadratico(e: &Expr) -> bool {
         .flatten()
         .fold(0.0f64, |a, x| a.max(x.abs()))
         .max(1.0);
-    let tol = 1e-9 * escala;
+    let _ = escala;
+    let tol = 0.0; // sin tolerancia: -1e-12 no es >=0 (MiniSol)
     let mut viva: Vec<usize> = (0..m).collect();
     while !viva.is_empty() {
         let (pos, &piv) = viva
@@ -1592,12 +1630,51 @@ fn caja_bits(caja: ((f64, f64), (f64, f64))) -> [u64; 4] {
     ]
 }
 
-/// Via exacta: forma normal comun + obligaciones certificadas en la caja.
+/// DESHABILITADO en 0.2.1: no es una prueba (ver cabecera del modulo).
+/// Siempre inconclusa; nunca acepta una identidad.
 pub fn certificar_exacta(
+    _cara: &Expr,
+    _barata: &Expr,
+    _caja: ((f64, f64), (f64, f64)),
+) -> Certificado {
+    Certificado {
+        estado: "inconclusa",
+        cota: f64::INFINITY,
+        celdas: 0,
+        obligaciones: 0,
+        obligaciones_certificadas: 0,
+        detalle: "certificador_exacto_deshabilitado_0_2_1_no_garantizado".into(),
+    }
+}
+
+/// Heuristica experimental anterior. NO usar como certificado.
+#[allow(dead_code)]
+fn certificar_exacta_experimental(
     cara: &Expr,
     barata: &Expr,
     caja: ((f64, f64), (f64, f64)),
 ) -> Certificado {
+    // La forma normal combina coeficientes en f64: con constantes
+    // >=2^53 la suma pierde enteros (1e16+1-1e16=0 en f64, =1 real).
+    // Sin aritmetica exacta, abstenerse (inconclusa), no certificar.
+    fn const_insegura(e: &Expr) -> bool {
+        match e {
+            Expr::Const(c) => !c.is_finite() || c.abs() >= 9007199254740992.0,
+            Expr::Var(_) => false,
+            Expr::Un(_, a) => const_insegura(a),
+            Expr::Bin(_, a, b) => const_insegura(a) || const_insegura(b),
+        }
+    }
+    if const_insegura(cara) || const_insegura(barata) {
+        return Certificado {
+            estado: "inconclusa",
+            cota: f64::INFINITY,
+            celdas: 0,
+            obligaciones: 0,
+            obligaciones_certificadas: 0,
+            detalle: "constante >=2^53 o no finita: forma normal f64 no exacta".into(),
+        };
+    }
     // recuperar/crear la entrada de la cara (take: sin borrow durante
     // el calculo; un panico solo pierde la cache)
     let mut entrada = CARA_CACHE
@@ -1689,7 +1766,7 @@ pub fn certificar_exacta(
     }
 }
 
-/// Certificacion completa: exacta, si no epsilon, si no inconclusa/refutada.
+/// DESHABILITADO en 0.2.1: ambas vias devuelven inconclusa.
 pub fn certificar(
     cara: &Expr,
     barata: &Expr,

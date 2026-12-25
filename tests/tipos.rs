@@ -120,7 +120,7 @@ fn aproximacion_max_rel_es_medido_no_cota() {
     let mut bib = Biblioteca::nueva();
     let inf = procesar_repo("sintetico", &src, &ConfigMotor::default(), &mut bib);
     for m in &inf.mejoras {
-        if m.via == "aproximacion_nivel_a" {
+        if m.via == "aproximacion_experimental_no_prueba" {
             assert!(
                 m.max_rel < 1e-8,
                 "max_rel={:e} certificado={}",
@@ -129,7 +129,7 @@ fn aproximacion_max_rel_es_medido_no_cota() {
             );
             assert!(m.certificado.contains("ratio_denso"), "{}", m.certificado);
             assert!(
-                m.certificado.contains("dominio_certificado"),
+                m.certificado.contains("dominio_experimental_no_prueba"),
                 "{}",
                 m.certificado
             );

@@ -26,6 +26,7 @@ fn mejora(e: &Expr) -> (Expr, u64, u64, usize) {
 }
 
 #[test]
+#[ignore = "0.2.1: certificador exacto deshabilitado sin demostracion de solidez; no aceptar como prueba"]
 fn tan_desde_sin_cos() {
     // Tan no estaba en un_ops si no aparecia en el hotspot.
     let e = bin(Bin::Div, un(Un::Sin, v(0)), un(Un::Cos, v(0)));
@@ -35,6 +36,7 @@ fn tan_desde_sin_cos() {
 }
 
 #[test]
+#[ignore = "0.2.1: certificador exacto deshabilitado sin demostracion de solidez; no aceptar como prueba"]
 fn hypot3_tam8() {
     // sqrt(sqr x+sqr y+sqr z) necesita tam 8 en la enumeracion.
     let e = bin(Bin::Hypot, bin(Bin::Hypot, v(0), v(1)), v(2));
@@ -78,6 +80,7 @@ fn vars_desnudas_con_compuestos() {
 }
 
 #[test]
+#[ignore = "0.2.1: certificador exacto deshabilitado sin demostracion de solidez; no aceptar como prueba"]
 fn exp4_tam8() {
     // exp x*exp y*exp z*exp w = exp(x+y+z+w): tam 8.
     let e = bin(
@@ -90,6 +93,7 @@ fn exp4_tam8() {
 }
 
 #[test]
+#[ignore = "0.2.1: certificador exacto deshabilitado sin demostracion de solidez; no aceptar como prueba"]
 fn armonica3_tam8() {
     // 1/(1/x+1/y+1/z) -> forma sin tres divisiones: tam 8.
     let e = bin(

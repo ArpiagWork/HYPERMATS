@@ -877,14 +877,51 @@ pub fn extraer_fn(
     })
 }
 
+/// A caller-supplied name is emitted only if it is a plain,
+/// non-keyword Rust identifier. Anything else falls back to a safe
+/// generated name, so codegen cannot be turned into code injection
+/// through `var`/`nombre` (quotes, braces, operators, newlines...).
+pub(crate) fn identificador_seguro<'a>(nombre: &'a str, fallback: &'a str) -> &'a str {
+    const KEYWORDS: &[&str] = &[
+        "as", "async", "await", "break", "const", "continue", "crate", "dyn", "else", "enum",
+        "extern", "false", "fn", "for", "if", "impl", "in", "let", "loop", "match", "mod", "move",
+        "mut", "pub", "ref", "return", "self", "Self", "static", "struct", "super", "trait",
+        "true", "type", "unsafe", "use", "where", "while",
+    ];
+    let mut chars = nombre.chars();
+    let valido = !nombre.is_empty()
+        && !KEYWORDS.contains(&nombre)
+        && chars
+            .next()
+            .is_some_and(|c| c == '_' || c.is_ascii_alphabetic())
+        && chars.all(|c| c == '_' || c.is_ascii_alphanumeric());
+    if valido {
+        nombre
+    } else {
+        fallback
+    }
+}
+
+/// Exact, always-valid Rust literal for any f64 bit pattern
+/// (including NaN payloads, infinities, -0.0 and subnormals).
+/// `format!("{:?}", f64::INFINITY)` would emit `inf`, which is not
+/// valid Rust.
+pub(crate) fn literal_f64(c: f64) -> String {
+    format!("f64::from_bits(0x{:016x})", c.to_bits())
+}
+
 /// Codegen Rust nativo de la expresion extraida (brazo "solo precálculo":
 /// misma estructura del repo, constantes ya plegadas).
 pub fn codigo_rust_expr(e: &Expr, var: &str) -> String {
+    codigo_rust_expr_seguro(e, identificador_seguro(var, "x"))
+}
+
+fn codigo_rust_expr_seguro(e: &Expr, var: &str) -> String {
     match e {
         Expr::Var(_) => var.to_string(),
-        Expr::Const(c) => format!("{c:?}"),
+        Expr::Const(c) => literal_f64(*c),
         Expr::Un(op, a) => {
-            let x = codigo_rust_expr(a, var);
+            let x = codigo_rust_expr_seguro(a, var);
             match op {
                 Un::Neg => format!("(-({x}))"),
                 Un::Inv => format!("(1.0 / ({x}))"),
@@ -915,7 +952,10 @@ pub fn codigo_rust_expr(e: &Expr, var: &str) -> String {
             }
         }
         Expr::Bin(op, a, b) => {
-            let (x, y) = (codigo_rust_expr(a, var), codigo_rust_expr(b, var));
+            let (x, y) = (
+                codigo_rust_expr_seguro(a, var),
+                codigo_rust_expr_seguro(b, var),
+            );
             match op {
                 Bin::Add => format!("(({x}) + ({y}))"),
                 Bin::Sub => format!("(({x}) - ({y}))"),
@@ -938,18 +978,28 @@ pub fn codigo_rust_aprox(ap: &AproximacionCertificada, nombre: &str) -> String {
     // Clenshaw inline por segmento (sin busqueda en tabla): el compilador
     // desenrolla el bucle sobre coeficientes constantes.
     let mut s = String::new();
-    s.push_str(&format!("pub fn {nombre}(x: f64) -> f64 {{\n"));
-    s.push_str(&format!("    if !({:?}..={:?}).contains(&x) {{ return f64::NAN; }} // fuera de dominio certificado: el llamante usa el original\n", ap.a, ap.b));
+    s.push_str(&format!(
+        "pub fn {}(x: f64) -> f64 {{\n",
+        identificador_seguro(nombre, "mejorada")
+    ));
+    s.push_str(&format!(
+        "    if !({}..={}).contains(&x) {{ return f64::NAN; }} // fuera de dominio certificado: el llamante usa el original\n",
+        literal_f64(ap.a),
+        literal_f64(ap.b)
+    ));
     for seg in &ap.segmentos {
-        let coef: Vec<String> = seg.coef.iter().map(|c| format!("{c:?}")).collect();
-        s.push_str(&format!("    if x <= {:?} {{\n", seg.b));
+        let coef: Vec<String> = seg.coef.iter().map(|c| literal_f64(*c)).collect();
+        s.push_str(&format!("    if x <= {} {{\n", literal_f64(seg.b)));
         s.push_str(&format!(
             "        const C: &[f64] = &[{}];\n",
             coef.join(", ")
         ));
         s.push_str(&format!(
-            "        let t = (2.0 * x - {:?} - {:?}) / ({:?} - {:?});\n",
-            seg.a, seg.b, seg.b, seg.a
+            "        let t = (2.0 * x - {} - {}) / ({} - {});\n",
+            literal_f64(seg.a),
+            literal_f64(seg.b),
+            literal_f64(seg.b),
+            literal_f64(seg.a)
         ));
         s.push_str("        let (mut b1, mut b2) = (0.0f64, 0.0f64);\n");
         s.push_str("        for k in (1..C.len()).rev() { let tmp = 2.0 * t * b1 - b2 + C[k]; b2 = b1; b1 = tmp; }\n");

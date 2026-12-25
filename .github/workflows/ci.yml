@@ -5,9 +5,16 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        toolchain: ["1.86", "stable"]
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - run: cargo fmt --check
-      - run: cargo test --release
-      - run: cargo run --release -- sample=examples/sample/src
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ matrix.toolchain }}
+      - if: matrix.toolchain == 'stable'
+        run: cargo fmt --check
+      - run: cargo test --release --locked
+      - run: cargo run --release --locked -- sample=examples/sample/src

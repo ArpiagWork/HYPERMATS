@@ -1,4 +1,9 @@
-//! Aproximación certificada general (opt-in `HM_CON_APROX_CERT=1`).
+//! Propuesta experimental de aproximacion (opt-in `HM_CON_APROX_CERT=1`).
+//! AUDITORIA 0.2.1: la rejilla+Lipschitz estimado NO es un certificado
+//! (una cota de Lipschitz estimada desde muestras no acota entre
+//! muestras; contraejemplo del pico estrecho). `descubrir` solo propone
+//! coeficientes; el nombre historico `AproximacionCertificada` no debe
+//! leerse como prueba, y `detectar_expr` ya no acepta por esta via.
 //!
 //! Mecanismo no trivial frente a LLVM: el motor descubre, solo desde
 //! sondas del código original (caja negra), una aproximación de Chebyshev
@@ -443,49 +448,57 @@ fn detectar_con_coste<F: Fn(f64) -> f64>(
         d.motivo = "opt_in_apagado";
         return (None, d);
     }
-    // Finitud en el dominio: singularidad => abstencion sin descubrir.
-    for i in 0..=256 {
-        if !f(a + (b - a) * i as f64 / 256.0).is_finite() {
-            d.motivo = "no_finita_en_dominio";
+    // 0.2.1: rejilla+Lipschitz estimado no garantiza nada entre
+    // muestras; la aceptacion experimental queda deshabilitada.
+    let _ = (f, coste_orig, a, b, tol_abs, tol_rel, uso_esperado);
+    d.motivo = "experimental_rejilla_lipschitz_deshabilitado_0_2_1_no_es_prueba";
+    return (None, d);
+    #[allow(unreachable_code)]
+    {
+        // Finitud en el dominio: singularidad => abstencion sin descubrir.
+        for i in 0..=256 {
+            if !f(a + (b - a) * i as f64 / 256.0).is_finite() {
+                d.motivo = "no_finita_en_dominio";
+                return (None, d);
+            }
+        }
+        d.orig_ns = coste_orig; // unidades analiticas deterministas (frentes8)
+        if !rentable_sin_sondas(coste_orig, uso_esperado) {
+            d.motivo = "no_rentable_relativo_sin_sondas";
             return (None, d);
         }
-    }
-    d.orig_ns = coste_orig; // unidades analiticas deterministas (frentes8)
-    if !rentable_sin_sondas(coste_orig, uso_esperado) {
-        d.motivo = "no_rentable_relativo_sin_sondas";
-        return (None, d);
-    }
-    let t0 = std::time::Instant::now();
-    let ap = descubrir(&f, a, b, tol_abs, tol_rel, 64);
-    d.setup_ms = t0.elapsed().as_secs_f64() * 1e3;
-    let ap = match ap {
-        Some(v) => v,
-        None => {
-            d.motivo = "sin_certificado";
+        let t0 = std::time::Instant::now();
+        let ap = descubrir(&f, a, b, tol_abs, tol_rel, 64);
+        d.setup_ms = t0.elapsed().as_secs_f64() * 1e3;
+        let ap = match ap {
+            Some(v) => v,
+            None => {
+                d.motivo = "sin_certificado";
+                return (None, d);
+            }
+        };
+        d.sondas = ap.sondas;
+        d.cota_max = ap.cota_max();
+        d.segmentos = ap.segmentos.len();
+        d.coeficientes = ap.coeficientes();
+        d.memoria_bytes = d.coeficientes * 8 + d.segmentos * 32;
+        d.aprox_ns = coste_analitico_aprox(&ap);
+        let (sp, amort, rechazo) = puerta_determinista(
+            d.orig_ns,
+            d.aprox_ns,
+            trabajo_setup(d.sondas, 0, d.orig_ns),
+            uso_esperado,
+        );
+        d.speedup = sp;
+        d.amortizacion_evals = amort;
+        if let Some(m) = rechazo {
+            d.motivo = m;
             return (None, d);
         }
-    };
-    d.sondas = ap.sondas;
-    d.cota_max = ap.cota_max();
-    d.segmentos = ap.segmentos.len();
-    d.coeficientes = ap.coeficientes();
-    d.memoria_bytes = d.coeficientes * 8 + d.segmentos * 32;
-    d.aprox_ns = coste_analitico_aprox(&ap);
-    let (sp, amort, rechazo) = puerta_determinista(
-        d.orig_ns,
-        d.aprox_ns,
-        trabajo_setup(d.sondas, 0, d.orig_ns),
-        uso_esperado,
-    );
-    d.speedup = sp;
-    d.amortizacion_evals = amort;
-    if let Some(m) = rechazo {
-        d.motivo = m;
-        return (None, d);
+        d.aceptada = true;
+        d.motivo = "aceptada_experimental_no_certificada_nivel_c";
+        (Some(ap), d)
     }
-    d.aceptada = true;
-    d.motivo = "aceptada_experimental_no_certificada_nivel_c";
-    (Some(ap), d)
 }
 /// Entrada desde el descubridor: Expr univariante (solo Var(0)) con dominio
 /// declarado. Multivariante => abstencion declarada, nunca aproximacion
@@ -528,7 +541,7 @@ pub fn detectar_expr(
 mod tests {
     use super::*;
     #[test]
-    fn descubre_y_certifica() {
+    fn descubre_propuesta_experimental() {
         let ap = descubrir(|x: f64| (x).exp(), -1.0, 1.0, 1e-13, 1e-13, 4).unwrap();
         assert!((ap.eval(0.3).unwrap() - 0.3f64.exp()).abs() < 1e-12);
         assert!(ap.eval(2.0).is_none());

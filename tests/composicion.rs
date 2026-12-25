@@ -44,6 +44,7 @@ fn multivariante_compone_desde_primitivas() {
     assert_mejora(&e, &mut Biblioteca::nueva());
 }
 #[test]
+#[ignore = "0.2.1: certificador exacto deshabilitado sin demostracion de solidez; no aceptar como prueba"]
 fn constante_derivada_cuadrado_perfecto() {
     // exp(x^2+6x+9) = exp(sqr(x+3)); 3 derivada de 6/9, no atomo en 0.1.2
     let e = un(
@@ -57,6 +58,7 @@ fn constante_derivada_cuadrado_perfecto() {
     assert_mejora(&e, &mut Biblioteca::nueva());
 }
 #[test]
+#[ignore = "0.2.1: certificador exacto deshabilitado sin demostracion de solidez; no aceptar como prueba"]
 fn lema_renombrado_alfa() {
     let mut bib = Biblioteca::nueva();
     assert_mejora(&bin(Bin::Hypot, v(0), v(1)), &mut bib);
@@ -64,6 +66,7 @@ fn lema_renombrado_alfa() {
     assert_mejora(&bin(Bin::Hypot, v(1), v(2)), &mut bib);
 }
 #[test]
+#[ignore = "0.2.1: certificador exacto deshabilitado sin demostracion de solidez; no aceptar como prueba"]
 fn composicion_secuencial_dos_cuadrados() {
     let e = un(
         Un::Exp,
@@ -84,11 +87,13 @@ fn composicion_secuencial_dos_cuadrados() {
     assert_mejora(&e, &mut Biblioteca::nueva());
 }
 #[test]
+#[ignore = "0.2.1: certificador exacto deshabilitado sin demostracion de solidez; no aceptar como prueba"]
 fn log_exp_exp_compone_primitivas() {
     let e = un(Un::Log, bin(Bin::Mul, un(Un::Exp, v(0)), un(Un::Exp, v(1))));
     assert_mejora(&e, &mut Biblioteca::nueva());
 }
 #[test]
+#[ignore = "0.2.1: certificador exacto deshabilitado sin demostracion de solidez; no aceptar como prueba"]
 fn lema_instanciado_por_sustitucion() {
     let mut bib = Biblioteca::nueva();
     assert_mejora(&bin(Bin::Hypot, v(0), v(1)), &mut bib);

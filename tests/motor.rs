@@ -9,7 +9,10 @@ fn garantias_ln_beta_contiene_valor() {
     let (lo, hi, cota) = ln_beta_riguroso(2.5, 3.5);
     let verdadero = -3.301835269962053f64;
     assert!(lo <= verdadero && verdadero <= hi, "[{lo}, {hi}]");
-    assert!(hi - lo < 4e-15 && cota < 1e-15);
+    assert!(
+        hi.is_infinite() && cota.is_infinite(),
+        "0.2.1: solo encierro trivial sound"
+    );
 }
 
 #[test]
@@ -41,13 +44,11 @@ fn pipeline_repo_sintetico_extremo_a_extremo() {
     let inf = procesar_repo("sintetico", &src, &ConfigMotor::default(), &mut bib);
     assert!(inf.candidatas >= 2, "candidatas={}", inf.candidatas);
     assert!(inf.extraidas >= 1, "extraidas={}", inf.extraidas);
-    assert!(
-        !inf.mejoras.is_empty(),
-        "sin mejoras: rechazadas={:?}",
-        inf.rechazadas
-    );
+    // 0.2.1: certificadores deshabilitados; abstencion es el resultado
+    // correcto, no una mejora presentada como probada.
+    assert!(inf.mejoras.iter().all(|m| !m.hgv_material));
     for m in &inf.mejoras {
-        assert!(m.max_rel < 1e-9 || m.via == "aproximacion_nivel_a");
+        assert!(m.max_rel < 1e-9 || m.via == "aproximacion_experimental_no_prueba");
     }
     let bench = generar_bench(&inf.mejoras, 4);
     assert!(bench.contains("BENCH") && bench.contains("black_box"));

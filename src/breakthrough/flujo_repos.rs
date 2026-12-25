@@ -41,16 +41,30 @@ pub fn inventario_repo(raiz: &Path) -> InventarioRepo {
             continue;
         };
         for e in rd.flatten() {
+            // Never follow symlinks below the caller-selected root:
+            // a hostile tree must not make the scanner read outside it
+            // (or loop forever through a directory link).
+            let Ok(tipo) = e.file_type() else { continue };
+            if tipo.is_symlink() {
+                continue;
+            }
             let p = e.path();
-            if p.is_dir() {
+            if tipo.is_dir() {
                 if p.file_name().is_some_and(|n| n != "target") {
                     pila.push(p);
                 }
-            } else if p.extension().is_some_and(|x| x == "rs") {
-                if let Ok(s) = std::fs::read_to_string(&p) {
-                    inv.archivos_rs += 1;
-                    inv.lineas += s.lines().count();
-                    inv.pub_fn += s.matches("pub fn ").count();
+            } else if tipo.is_file() && p.extension().is_some_and(|x| x == "rs") {
+                // Re-check immediately before reading as well as
+                // during traversal, so a swapped-in link is skipped.
+                let es_regular = std::fs::symlink_metadata(&p)
+                    .map(|m| m.file_type().is_file())
+                    .unwrap_or(false);
+                if es_regular {
+                    if let Ok(s) = std::fs::read_to_string(&p) {
+                        inv.archivos_rs += 1;
+                        inv.lineas += s.lines().count();
+                        inv.pub_fn += s.matches("pub fn ").count();
+                    }
                 }
             }
         }

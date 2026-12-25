@@ -4,8 +4,11 @@
 
 HYPERMATS scans Rust source code, extracts the mathematical
 expressions inside real functions, and searches for superior
-formulas: exact reformulations, directed-synthesis identities with
-exact certificates, and certified approximations. Nothing is
+formulas: reformulations, directed-synthesis candidates, and
+approximation proposals. As of 0.2.1 the exact/epsilon/level-A
+certifiers are **disabled**: an external audit found rewrites and
+interval bounds whose validity could not be guaranteed, so HYPERMATS
+does not present them as mathematical proofs. Nothing is
 reported as a material improvement until it passes HGV validation —
 real reachability in production code, measured integral impact, and
 adversarial numerical verification.
@@ -22,10 +25,13 @@ source software under the Apache License 2.0.
   transformations (for example, fractional powers that LLVM/libm do
   not lower to products and square roots).
 - **Directed synthesis** — enumerates candidate formulas by size and
-  cost, filters them against sample points, and accepts a candidate
-  only with an exact identity certificate.
-- **Certified approximation** — level-A approximations with interval
-  preconditions, explicit domains, and fallbacks outside them.
+  cost and filters them against sample points. The exact identity
+  certifier is disabled in 0.2.1 (see Limitations), so synthesis
+  candidates are not accepted as proven identities.
+- **Approximation proposals** — Chebyshev proposals with explicit
+  domains and fallbacks outside them. The level-A interval certifier
+  is disabled in 0.2.1; grid/Lipschitz estimates are experimental
+  evidence, not error-bound proofs, and do not accept approximations.
 - **HGV materiality validation** — reachability analysis (is the
   function actually alive in production, or vestigial / test-only /
   behind a dead gate?), Amdahl integral-impact accounting, and
@@ -39,8 +45,8 @@ source software under the Apache License 2.0.
 Rust sources
   └─ extractor ──► expression DAGs
                      ├─ reformulation / stability rewriting
-                     ├─ directed synthesis ──► exact certifier
-                     ├─ certified approximation (intervals, jets)
+                     ├─ directed synthesis (certifier disabled in 0.2.1)
+                     ├─ approximation proposals (level-A certifier disabled)
                      └─ HGV validation (reachability, impact, adversarial)
   internal batch evaluator (hash-consing, bit-exact f64)
 ```
@@ -56,7 +62,7 @@ the same bit-exact contract.
 
 ## Requirements
 
-- Rust 1.70 or newer (stable), via [rustup](https://rustup.rs).
+- Rust 1.86 or newer (stable), via [rustup](https://rustup.rs).
 - No other system dependencies.
 
 ## Build and test
@@ -85,7 +91,7 @@ found).
 Output reports, per repository: files and functions scanned,
 candidate and extracted expressions, directed-synthesis and
 approximation attempts, accepted improvements with their cost
-before/after, maximum relative error, certificate size, and HGV
+before/after, maximum relative error, search size, and HGV
 reachability/materiality fields — plus rejected candidates with
 reasons. Abstentions are reported, not hidden.
 
@@ -123,8 +129,15 @@ synthesis or certification.
   abstain.
 - Materiality requires a measured integral fraction; HYPERMATS does
   not claim it from microbenchmarks alone.
-- Certified approximation is narrow (specific families and domains);
-  black-box functions cannot be certified.
+- **Certification is disabled in 0.2.1.** The exact normal-form
+  certifier contained non-exact rewrites (for example `log2(x)` via
+  the approximate `f64` constant `LN_2`, and cancellation without the
+  required nonzero obligations); the epsilon and level-A interval
+  certifiers used bounds and a libm ULP assumption that are not
+  guaranteed. They now always abstain. Reformulations that are still
+  reported rest on dense/adversarial experimental validation, not on
+  a mathematical proof. Black-box functions cannot be certified from
+  finite samples in any case.
 - Analysis is by name, without full type/trait resolution; ambiguous
   reachability is reported as unknown rather than guessed.
 - The internal evaluator is scalar; it favors bit-exactness over
@@ -140,8 +153,10 @@ synthesis or certification.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Correctness first: exact
-certificates or certified approximations, adversarial verification,
+See [CONTRIBUTING.md](CONTRIBUTING.md). Correctness first: no
+certificate may be re-enabled without a soundness argument that
+covers every rewrite/bound and its floating-point assumptions;
+adversarial verification,
 and measured integral impact — with negative results reported.
 
 ## License and authorship

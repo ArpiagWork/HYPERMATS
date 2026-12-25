@@ -6,12 +6,16 @@ use std::path::{Path, PathBuf};
 fn recoger(dir: &Path, out: &mut Vec<PathBuf>) {
     if let Ok(rd) = std::fs::read_dir(dir) {
         for e in rd.flatten() {
+            let Ok(tipo) = e.file_type() else { continue };
+            if tipo.is_symlink() {
+                continue;
+            }
             let p = e.path();
-            if p.is_dir() {
+            if tipo.is_dir() {
                 if p.file_name().map_or(false, |n| n != "target") {
                     recoger(&p, out);
                 }
-            } else if p.extension().map_or(false, |x| x == "rs") {
+            } else if tipo.is_file() && p.extension().map_or(false, |x| x == "rs") {
                 out.push(p);
             }
         }
@@ -36,7 +40,10 @@ fn main() {
                 .map(|s| (p.to_string_lossy().into_owned(), s))
         })
         .collect();
-    let cargo = std::fs::read_to_string(repo.join("Cargo.toml")).ok();
+    let cargo = std::fs::symlink_metadata(repo.join("Cargo.toml"))
+        .ok()
+        .filter(|m| m.file_type().is_file())
+        .and_then(|_| std::fs::read_to_string(repo.join("Cargo.toml")).ok());
     let alcance = analizar_alcanzabilidad_multi(&fuentes, cargo.as_deref(), funcion);
     println!(
         "HGV-ALCANCE repo={} funcion={} archivos={} aridad_definida={:?} tiene_self={} sitios_vivos_ok={} mismatch={} veredicto={:?}",

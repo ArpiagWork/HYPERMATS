@@ -1,3 +1,13 @@
+//! AUDITORIA 0.2.1: la aceptacion nivel A esta DESHABILITADA.
+//! El jet usa constantes f64 aproximadas como si fueran exactas
+//! (log2/log10 via 1/LN_2 y 1/LN_10, exp2 via LN_2), varias cotas de
+//! redondeo/conversion suman sin redondeo hacia fuera en todos los
+//! pasos, y la ruta real pasaba ulp_libm=4 sin garantia de plataforma
+//! (Rust no garantiza ulp de libm). Sin una auditoria formal completa
+//! no es un teorema: `certificar_segmento_expr` siempre rechaza y
+//! ninguna aproximacion se acepta por esta via. El codigo anterior
+//! queda privado como experimento.
+//!
 //! Certificación rigurosa (nivel A) de aproximaciones de Chebyshev.
 //!
 //! Sustituye, como criterio de *aceptación*, al certificado experimental
@@ -860,9 +870,23 @@ fn pow_up(a: f64, k: usize) -> f64 {
     r
 }
 
-/// Certifica un segmento Chebyshev contra el DAG `expr` (univariante).
-/// `max_nodos` acota el coste; agotarlo es abstención, no aceptación.
+/// DESHABILITADO en 0.2.1: siempre rechaza (ver cabecera del modulo).
 pub fn certificar_segmento_expr(
+    _expr: &Expr,
+    _coef: &[f64],
+    _a: f64,
+    _b: f64,
+    _tol_abs: f64,
+    _tol_rel: f64,
+    _ulp_libm: u32,
+    _max_nodos: usize,
+) -> CertificadoIntervalar {
+    rechazo("nivel_a_deshabilitado_0_2_1_no_garantizado", 0, _ulp_libm)
+}
+
+/// Experimento anterior. NO usar como certificado.
+#[allow(dead_code)]
+fn certificar_segmento_expr_experimental(
     expr: &Expr,
     coef: &[f64],
     a: f64,
@@ -966,7 +990,8 @@ pub fn certificar_segmento_expr(
             radio_pow[k] = mul_up(radio_pow[k - 1], radio);
         }
         // r_k(m), k=1..4: desplazamiento Taylor del polinomio menos jet f.
-        for k in 1..=4usize.min(n) {
+        for k in 1..=4usize {
+            // tambien k>n: derivadas de f no omitibles (MiniSol)
             let mut bk = I::pt(0.0);
             for j in k..=n {
                 bk = bk.add(
@@ -1010,7 +1035,7 @@ pub fn certificar_segmento_expr(
     }
     CertificadoIntervalar {
         acepta: true,
-        motivo: "aceptada_nivel_a_intervalar",
+        motivo: "aceptada_intervalar_experimental_no_prueba",
         cota_rel_max,
         nodos,
         ulp_libm_supuesto: ulp_libm,
@@ -1044,7 +1069,7 @@ pub fn certificar_aproximacion_expr(
     }
     CertificadoIntervalar {
         acepta: true,
-        motivo: "aceptada_nivel_a_intervalar",
+        motivo: "aceptada_intervalar_experimental_no_prueba",
         cota_rel_max,
         nodos,
         ulp_libm_supuesto: ulp_libm,
@@ -1122,9 +1147,11 @@ mod tests {
     }
     #[test]
     fn exp_certifica_riguroso() {
+        // 0.2.1: nivel A deshabilitado; debe abstenerse siempre.
         let e = Expr::Un(Un::Exp, Box::new(var()));
         let (ap, cert, _) = descubrir_expr_riguroso(&e, -1.0, 1.0, 1e-12, 1e-12, 2, 64, 200_000);
-        assert!(ap.is_some() && cert.acepta && cert.cota_rel_max <= 1.0);
+        assert!(ap.is_none() && !cert.acepta);
+        assert_eq!(cert.motivo, "nivel_a_deshabilitado_0_2_1_no_garantizado");
     }
     #[test]
     fn pico_no_se_certifica_con_propuesta_de_exp() {
@@ -1304,6 +1331,6 @@ pub fn detectar_expr_riguroso(
         return (None, d);
     }
     d.aceptada = true;
-    d.motivo = "aceptada_nivel_a_intervalar";
+    d.motivo = "aceptada_intervalar_experimental_no_prueba";
     (Some(ap), d)
 }
